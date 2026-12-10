@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nilay — Offline TagLish Journal Auditor</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+  <link rel="stylesheet" href="/static/css/print.css" media="print" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar no-print">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">N</div>
+        <div>
+          <h1>Nilay</h1>
+          <p class="subtitle">Offline TagLish Journal Auditor &amp; Emotional Trend Tracker</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <span class="pill pill-privacy" title="Binds strictly to 127.0.0.1 with zero external network calls">
+          100% Offline &bull; Local Only
+        </span>
+        <span id="engine-badge" class="pill pill-engine">Checking engine...</span>
+
+        <label class="month-select-wrap" for="month-select">
+          <span>Month</span>
+          <select id="month-select" aria-label="Select journal month">
+            <option value="">All Months</option>
+          </select>
+        </label>
+
+        <button id="quick-write-btn" class="btn btn-secondary" type="button">
+          + Write Entry
+        </button>
+
+        <button id="run-audit-btn" class="btn btn-primary" type="button">
+          Run Batch Audit
+        </button>
+      </div>
+    </header>
+
+    <!-- View Tabs -->
+    <nav class="tabs no-print" aria-label="Primary sections">
+      <button class="tab-btn active" data-tab="dashboard" type="button">Dashboard &amp; Trends</button>
+      <button class="tab-btn" data-tab="write" type="button">Write Journal</button>
+      <button class="tab-btn" data-tab="entries" type="button">Journal Entries</button>
+      <button class="tab-btn" data-tab="report" type="button">Monthly Assessment Report</button>
+    </nav>
+
+    <!-- Status / Toast Banner -->
+    <div id="status-banner" class="banner hidden no-print" role="status" aria-live="polite"></div>
+
+    <!-- TAB 1: DASHBOARD -->
+    <main id="tab-dashboard" class="tab-panel active">
+      <!-- Upload / Dropzone Card -->
+      <section class="card upload-card no-print">
+        <div class="card-header">
+          <div>
+            <h2>Import Journal Logs</h2>
+            <p class="muted">Upload raw <code>.md</code>, <code>.txt</code>, or <code>.csv</code> TagLish logs. Duplicates are skipped automatically by date + content hash.</p>
+          </div>
+          <label class="btn btn-secondary file-picker-btn" for="file-input">
+            Choose Files
+            <input id="file-input" type="file" accept=".md,.markdown,.txt,.csv" multiple hidden />
+          </label>
+        </div>
+
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop journal files here or click to browse">
+          <p class="dropzone-title">Drag &amp; drop journal files here</p>
+          <p class="dropzone-hint">Supports Markdown (.md), Plain Text (.txt), and CSV (.csv) — Tagalog affixes &amp; particles preserved</p>
+        </div>
+        <div id="ingest-summary" class="ingest-summary hidden"></div>
+      </section>
+
+      <!-- KPI Strip -->
+      <section class="kpi-grid">
+        <article class="card kpi-card">
+          <span class="kpi-label">Entries Audited</span>
+          <strong id="kpi-entries" class="kpi-value">0 / 0</strong>
+          <span id="kpi-entries-sub" class="kpi-sub muted">No logs imported yet</span>
+        </article>
+        <article class="card kpi-card">
+          <span class="kpi-label">Average Mood Polarity</span>
+          <strong id="kpi-polarity" class="kpi-value">—</strong>
+          <span id="kpi-polarity-sub" class="kpi-sub muted">Scale: -1.00 to +1.00</span>
+        </article>
+        <article class="card kpi-card">
+          <span class="kpi-label">Leading Emotion</span>
+          <strong id="kpi-emotion" class="kpi-value">—</strong>
+          <span id="kpi-emotion-sub" class="kpi-sub muted">Across audited entries</span>
+        </article>
+        <article class="card kpi-card">
+          <span class="kpi-label">Last Audit Speed</span>
+          <strong id="kpi-speed" class="kpi-value">—</strong>
+          <span id="kpi-speed-sub" class="kpi-sub muted">Local CPU runtime</span>
+        </article>
+      </section>
+
+      <!-- Main Trend Line Chart -->
+      <section class="card chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Emotional Trend Over Time</h2>
+            <p class="muted">Daily average sentiment polarity from audited TagLish entries</p>
+          </div>
+          <button id="reanalyze-btn" class="btn btn-ghost no-print" type="button">Re-analyze Scope</button>
+        </div>
+        <div class="chart-wrap chart-wrap-tall">
+          <canvas id="trend-chart"></canvas>
+          <div id="trend-empty" class="empty-state">Import logs and click <strong>Run Batch Audit</strong> to chart your emotional trend.</div>
+        </div>
+      </section>
+
+      <!-- Breakdown Charts Row -->
+      <section class="two-col-grid">
+        <article class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Sentiment Breakdown</h2>
+              <p class="muted">Positive, neutral, and negative balance</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="sentiment-chart"></canvas>
+            <div id="sentiment-empty" class="empty-state">No audited entries yet.</div>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Emotion Distribution</h2>
+              <p class="muted">Detected primary emotional states</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="emotion-chart"></canvas>
+            <div id="emotion-empty" class="empty-state">No audited entries yet.</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Recurring TagLish Themes -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Recurring TagLish Themes &amp; Keywords</h2>
+            <p class="muted">Extracted without stemming or English-only stopword stripping</p>
+          </div>
+        </div>
+        <div id="themes-container" class="themes-grid">
+          <p class="muted">Run an audit to surface recurring themes.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 2: DIRECT JOURNAL COMPOSER -->
+    <section id="tab-write" class="tab-panel">
+      <div class="card composer-card">
+        <div class="card-header">
+          <div>
+            <h2>Write a Journal Entry</h2>
+            <p class="muted">Saved directly to your local SQLite database with today&rsquo;s date by default. TagLish phrasing, particles, and affixes are preserved as written.</p>
+          </div>
+          <span id="composer-word-count" class="pill pill-engine">0 words</span>
+        </div>
+
+        <form id="journal-form" class="journal-form">
+          <div class="form-row">
+            <label class="field-group" for="entry-date-input">
+              <span>Entry Date</span>
+              <input id="entry-date-input" type="date" required />
+            </label>
+            <label class="field-group field-grow" for="entry-title-input">
+              <span>Title (optional)</span>
+              <input id="entry-title-input" type="text" maxlength="120" placeholder="e.g., Quiet Coffee, Busy Monday, Small Win..." />
+            </label>
+          </div>
+
+          <label class="field-group" for="entry-text-input">
+            <span>Journal Reflection (TagLish / English / Tagalog)</span>
+            <textarea
+              id="entry-text-input"
+              rows="8"
+              required
+              placeholder="Kamusta ang araw mo today? Write freely — Tagalog particles like naman, pala, kasi, lang and code-switched thoughts are kept completely intact..."
+            ></textarea>
+          </label>
+
+          <div class="form-footer">
+            <label class="checkbox-label" for="entry-auto-analyze">
+              <input id="entry-auto-analyze" type="checkbox" checked />
+              <span>Run offline sentiment, emotion &amp; theme analysis immediately after saving</span>
+            </label>
+
+            <div class="form-actions">
+              <button id="clear-entry-btn" class="btn btn-secondary" type="button">Clear</button>
+              <button id="save-entry-btn" class="btn btn-primary" type="submit">Save Entry</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div id="latest-saved-card" class="card hidden">
+        <div class="card-header">
+          <div>
+            <h2>Saved Entry &amp; Instant Reflection</h2>
+            <p class="muted">Stored locally in <code>nilay.db</code></p>
+          </div>
+        </div>
+        <div id="latest-saved-body"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: JOURNAL ENTRIES -->
+    <section id="tab-entries" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Audited &amp; Ingested Journal Entries</h2>
+            <p id="entries-count-label" class="muted">Showing 0 entries</p>
+          </div>
+        </div>
+        <div id="entries-list" class="entries-list">
+          <p class="muted">No entries found for this filter.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PRINTABLE MONTHLY ASSESSMENT REPORT -->
+    <section id="tab-report" class="tab-panel">
+      <div class="report-toolbar no-print">
+        <div>
+          <h2>Monthly Assessment Report</h2>
+          <p class="muted">Structured offline summary formatted for clean printing or Save as PDF.</p>
+        </div>
+        <div class="report-actions">
+          <button id="refresh-report-btn" class="btn btn-secondary" type="button">Refresh Report</button>
+          <button id="print-report-btn" class="btn btn-primary" type="button">Print / Save as PDF</button>
+        </div>
+      </div>
+
+      <article id="report-sheet" class="card report-sheet">
+        <div class="empty-state">Select a dated month and run a batch audit to generate a monthly assessment report.</div>
+      </article>
+    </section>
+  </div>
+
+  <!-- Locally bundled Chart.js (zero CDN calls) -->
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

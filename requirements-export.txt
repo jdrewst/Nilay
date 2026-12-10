@@ -1,0 +1,9 @@
+# One-time model export & INT8 quantization dependencies for scripts/export_onnx.py
+# Install these in an environment with internet access only when exporting weights to models/.
+# Runtime inference in Nilay requires ONLY requirements.txt (100% offline).
+-r requirements.txt
+optimum[onnxruntime]>=1.23.0
+transformers>=4.45.0
+torch>=2.5.0
+sentencepiece>=0.2.0
+protobuf>=4.25.0

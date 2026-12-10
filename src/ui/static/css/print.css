@@ -1,0 +1,49 @@
+/* Dedicated @media print stylesheet for PDF-ready Monthly Assessment Reports */
+
+@page {
+  size: A4 portrait;
+  margin: 16mm;
+}
+
+body {
+  background: #ffffff !important;
+  color: #111111 !important;
+  font-size: 11pt;
+}
+
+.no-print,
+.topbar,
+.tabs,
+.banner,
+.report-toolbar {
+  display: none !important;
+}
+
+.app-shell {
+  max-width: none !important;
+  padding: 0 !important;
+}
+
+/* Always show the report tab cleanly when printing from the report view */
+#tab-dashboard,
+#tab-write,
+#tab-entries {
+  display: none !important;
+}
+
+#tab-report {
+  display: block !important;
+}
+
+.report-sheet {
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.report-section,
+.highlight-box,
+.report-metric-box {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
