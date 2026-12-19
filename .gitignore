@@ -24,6 +24,10 @@ nilay.db*
 models/*
 !models/.gitkeep
 
+# Experiment outputs & generated splits (keep scripts and seed CSVs tracked)
+experiments/outputs/
+data/experiments/splits/
+
 # OS & Editor files
 .DS_Store
 Thumbs.db
