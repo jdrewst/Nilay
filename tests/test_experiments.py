@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from experiments.config import EMOTION_LABELS, MODEL_REGISTRY
+from experiments.error_analysis import generate_error_analysis_report
 from experiments.metrics import (
     build_comparison_rows,
     compute_classification_metrics,
@@ -148,3 +149,42 @@ def test_colab_notebook_is_valid_json() -> None:
     assert "experiments.exp1_baseline_probe" in joined
     assert "experiments.exp2_finetune" in joined
     assert "experiments.evaluate" in joined
+    assert "experiments.error_analysis" in joined
+
+
+def test_error_analysis_generates_confusion_matrix_and_macro_f1(tmp_path: Path) -> None:
+    pred_dir = tmp_path / "exp2_finetuned" / "roberta-tagalog"
+    pred_dir.mkdir(parents=True)
+    sample_preds = [
+        {"text": "Sobrang masaya today!", "true_label": "joy", "pred_label": "joy", "confidence": 0.92, "source": "taglish_seed"},
+        {"text": "Nagpapasalamat ako sa pamilya.", "true_label": "gratitude", "pred_label": "gratitude", "confidence": 0.88, "source": "taglish_seed"},
+        {"text": "Tahimik at payapa ang gabi.", "true_label": "calm", "pred_label": "calm", "confidence": 0.81, "source": "taglish_seed"},
+        {"text": "Sobrang nakaka-stress yung overtime pero okay lang.", "true_label": "stress", "pred_label": "anxiety", "confidence": 0.79, "source": "taglish_seed"},
+        {"text": "Kinakabahan ako sa presentation bukas.", "true_label": "anxiety", "pred_label": "anxiety", "confidence": 0.84, "source": "taglish_seed"},
+        {"text": "Malungkot ako tonight.", "true_label": "sadness", "pred_label": "sadness", "confidence": 0.90, "source": "brighter_tgl"},
+        {"text": "Nakakainis talaga yung traffic!", "true_label": "frustration", "pred_label": "frustration", "confidence": 0.86, "source": "go_emotions"},
+    ]
+    pred_file = pred_dir / "predictions_test.jsonl"
+    pred_file.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in sample_preds) + "\n",
+        encoding="utf-8",
+    )
+
+    summary = generate_error_analysis_report(
+        model_key="roberta-tagalog",
+        experiment="exp2_finetuned",
+        split_name="test",
+        output_dir=tmp_path,
+    )
+    assert summary["total_samples"] == 7
+    assert summary["total_errors"] == 1
+    assert summary["metrics"]["macro_f1"] > 0.75
+    assert summary["top_confusions"] == [{"true_label": "stress", "pred_label": "anxiety", "count": 1}]
+    assert Path(summary["artifacts"]["confusion_matrix_csv"]).is_file()
+    assert Path(summary["artifacts"]["misclassified_csv"]).is_file()
+    assert Path(summary["artifacts"]["report_md"]).is_file()
+
+    md = Path(summary["artifacts"]["report_md"]).read_text(encoding="utf-8")
+    assert "## 2. Confusion Matrix" in md
+    assert "Macro-F1" in md
+
