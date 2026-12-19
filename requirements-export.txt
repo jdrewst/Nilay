@@ -2,8 +2,9 @@
 # Install these in an environment with internet access only when exporting weights to models/.
 # Runtime inference in Nilay requires ONLY requirements.txt (100% offline).
 -r requirements.txt
+onnx>=1.16.0
 optimum[onnxruntime]>=1.23.0
-transformers>=4.45.0
+transformers>=4.46.0,<5.0.0
 torch>=2.5.0
 sentencepiece>=0.2.0
 protobuf>=4.25.0

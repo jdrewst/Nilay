@@ -32,7 +32,7 @@ class AnalysisResult:
 
 
 class BaseAnalyzer(ABC):
-    """Contract implemented by both MockTagLishAnalyzer and OnnxXlmRobertaAnalyzer."""
+    """Contract implemented by both MockTagLishAnalyzer and OnnxRobertaTagalogAnalyzer."""
 
     engine_mode: str = "unknown"
     model_name: str = "unknown"
@@ -54,7 +54,7 @@ def create_analyzer(config: NilayConfig | None = None) -> BaseAnalyzer:
 
     When NILAY_MOCK_NLP=1 (config.mock_nlp is True), returns the lightweight
     deterministic MockTagLishAnalyzer so the pipeline & UI work without weights.
-    Otherwise returns OnnxXlmRobertaAnalyzer pointing at local INT8 ONNX artifacts.
+    Otherwise returns OnnxRobertaTagalogAnalyzer pointing at local INT8 ONNX artifacts.
     """
     enforce_offline_env()
     cfg = config or NilayConfig.from_env()
@@ -63,9 +63,9 @@ def create_analyzer(config: NilayConfig | None = None) -> BaseAnalyzer:
 
         return MockTagLishAnalyzer()
 
-    from src.nlp.onnx_analyzer import OnnxXlmRobertaAnalyzer
+    from src.nlp.onnx_analyzer import OnnxRobertaTagalogAnalyzer
 
-    return OnnxXlmRobertaAnalyzer(
+    return OnnxRobertaTagalogAnalyzer(
         model_dir=cfg.model_dir,
         max_length=cfg.onnx_max_length,
         batch_size=cfg.onnx_batch_size,

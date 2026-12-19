@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from src.config import NilayConfig
 from src.nlp import (
     MockTagLishAnalyzer,
-    OnnxXlmRobertaAnalyzer,
+    OnnxRobertaTagalogAnalyzer,
     create_analyzer,
     extract_batch_keywords,
     normalize_taglish_text,
@@ -86,5 +88,34 @@ def test_create_analyzer_factory_modes(tmp_path: Path) -> None:
         mock_nlp=False,
     )
     onnx_engine = create_analyzer(onnx_cfg)
-    assert isinstance(onnx_engine, OnnxXlmRobertaAnalyzer)
+    assert isinstance(onnx_engine, OnnxRobertaTagalogAnalyzer)
     assert onnx_engine.is_ready() is False
+
+
+def test_onnx_roberta_tagalog_7_class_emotion_decoding(tmp_path: Path) -> None:
+    engine = OnnxRobertaTagalogAnalyzer(model_dir=tmp_path / "roberta-tagalog-base-int8")
+    assert engine.model_name == "roberta-tagalog-base-int8"
+
+    # Strong joy probability -> positive polarity, primary_emotion == 'joy'
+    joy_probs = np.array([0.82, 0.08, 0.04, 0.02, 0.01, 0.02, 0.01], dtype=np.float32)
+    label, score, emotion, scores, conf = engine.decode_probabilities("Sobrang masaya today!", joy_probs)
+    assert label == "positive"
+    assert score > 0.7
+    assert emotion == "joy"
+    assert conf == 0.82
+    assert abs(sum(scores.values()) - 1.0) < 0.01
+
+    # Strong stress probability -> negative polarity, primary_emotion == 'stress'
+    stress_probs = np.array([0.02, 0.02, 0.03, 0.78, 0.06, 0.04, 0.05], dtype=np.float32)
+    label, score, emotion, scores, conf = engine.decode_probabilities("Sobrang pagod at overtime!", stress_probs)
+    assert label == "negative"
+    assert score < -0.7
+    assert emotion == "stress"
+    assert conf == 0.78
+
+    # Balanced gratitude + stress -> mixed emotion detection
+    mixed_probs = np.array([0.05, 0.42, 0.03, 0.43, 0.03, 0.02, 0.02], dtype=np.float32)
+    label, score, emotion, scores, _ = engine.decode_probabilities("Pagod pero grateful!", mixed_probs)
+    assert label == "neutral"
+    assert emotion == "mixed"
+    assert scores["mixed"] > 0.25

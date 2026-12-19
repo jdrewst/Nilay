@@ -5,7 +5,7 @@
 ## Core Guarantees
 - **100% Offline & Local-First:** Zero external API calls, zero telemetry, locally bundled Chart.js, strict Content-Security-Policy (`default-src 'self'`), and server binding locked strictly to `127.0.0.1`.
 - **TagLish-Safe NLP:** Preserves Tagalog affixes (*nag-, mag-, nakaka-, pinaka-*), discourse particles (*naman, pala, kasi, lang, sana, nga*), punctuation, and code-switched phrasing without English-only stopword stripping or stemming.
-- **CPU-Friendly INT8 Inference:** Designed for INT8-quantized `xlm-roberta-base` via `onnxruntime`, plus a lightweight `NILAY_MOCK_NLP=1` mode for immediate offline testing without downloading model weights.
+- **CPU-Friendly INT8 Inference:** Designed for INT8-quantized `jcblaise/roberta-tagalog-base` via `onnxruntime`, plus a lightweight `NILAY_MOCK_NLP=1` mode for immediate offline testing without downloading model weights.
 
 ## Quickstart (Windows PowerShell)
 
@@ -28,13 +28,13 @@
    ```
 4. Try uploading `data/sample_taglish_journals.md` in the UI and clicking **Run Batch Audit**.
 
-## Exporting INT8 `xlm-roberta-base` for Full Offline Inference
+## Exporting INT8 `roberta-tagalog-base` for Full Offline Inference
 
-Run once while online to export and dynamically INT8-quantize weights into `models/xlm-roberta-base-int8/`:
+Run once to export and dynamically INT8-quantize your fine-tuned RoBERTa-Tagalog checkpoint into `models/roberta-tagalog-base-int8/`:
 
 ```powershell
 pip install -r requirements-export.txt
-python scripts/export_onnx.py --verify
+python scripts/export_onnx.py --model-id .\path\to\roberta-tagalog\best_model --verify
 ```
 
 Once exported, run Nilay completely offline without `NILAY_MOCK_NLP`:

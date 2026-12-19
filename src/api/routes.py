@@ -221,7 +221,7 @@ def run_batch_audit(request: Request, payload: AuditRunRequest) -> AuditRunRespo
             status_code=503,
             detail=(
                 "Offline ONNX model is not ready. Run `python scripts/export_onnx.py` "
-                "to export INT8 xlm-roberta-base locally, or restart with NILAY_MOCK_NLP=1."
+                "to export INT8 RoBERTa-Tagalog locally, or restart with NILAY_MOCK_NLP=1."
             ),
         )
 

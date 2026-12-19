@@ -1,7 +1,7 @@
 """Lightweight deterministic TagLish-aware mock/stub NLP analyzer (NILAY_MOCK_NLP=1).
 
 Allows end-to-end testing of ingestion, SQLite storage, batch auditing, trend charts,
-and monthly reports immediately without downloading xlm-roberta-base model weights.
+and monthly reports immediately without downloading RoBERTa-Tagalog model weights.
 """
 
 from __future__ import annotations

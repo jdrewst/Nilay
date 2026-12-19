@@ -37,7 +37,7 @@ class NilayConfig:
         model_dir = (
             Path(model_env)
             if model_env
-            else PROJECT_ROOT / "models" / "xlm-roberta-base-int8"
+            else PROJECT_ROOT / "models" / "roberta-tagalog-base-int8"
         )
 
         mock_nlp = _parse_bool(os.environ.get("NILAY_MOCK_NLP"), default=False)

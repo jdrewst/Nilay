@@ -1,4 +1,11 @@
-"""Offline INT8-quantized xlm-roberta-base inference engine via ONNX Runtime."""
+"""Offline INT8-quantized RoBERTa-Tagalog inference engine via ONNX Runtime.
+
+Supports both:
+- Fine-tuned 7-class TagLish emotion checkpoints (joy, gratitude, calm, stress,
+  anxiety, sadness, frustration) — the primary Nilay production model based on
+  `jcblaise/roberta-tagalog-base`.
+- Legacy 3-class sentiment checkpoints (negative, neutral, positive) as fallback.
+"""
 
 from __future__ import annotations
 
@@ -8,10 +15,14 @@ from pathlib import Path
 import numpy as np
 
 from src.config import enforce_offline_env
-from src.nlp.engine import AnalysisResult, BaseAnalyzer
+from src.nlp.engine import AnalysisResult, BaseAnalyzer, EMOTION_LABELS
 from src.nlp.mock_analyzer import score_taglish_emotions
 from src.nlp.preprocess import normalize_taglish_text
 from src.nlp.themes import extract_batch_keywords
+
+_CORE_EMOTIONS: frozenset[str] = frozenset(e for e in EMOTION_LABELS if e != "mixed")
+_POSITIVE_EMOTIONS: frozenset[str] = frozenset({"joy", "gratitude", "calm"})
+_NEGATIVE_EMOTIONS: frozenset[str] = frozenset({"stress", "anxiety", "sadness", "frustration"})
 
 
 def _softmax(logits: np.ndarray) -> np.ndarray:
@@ -20,7 +31,7 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     return exp / np.sum(exp, axis=-1, keepdims=True)
 
 
-class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
+class OnnxRobertaTagalogAnalyzer(BaseAnalyzer):
     """Strictly offline CPU inference engine using onnxruntime + local tokenizer.json."""
 
     engine_mode = "onnx_int8"
@@ -38,11 +49,19 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
         self.max_length = max_length
         self.batch_size = batch_size
         self.intra_threads = intra_threads
-        self.model_name = self.model_dir.name or "xlm-roberta-base-int8"
+        self.model_name = self.model_dir.name or "roberta-tagalog-base-int8"
 
         self._session = None
         self._tokenizer = None
-        self._id2label: dict[int, str] = {0: "negative", 1: "neutral", 2: "positive"}
+        self._id2label: dict[int, str] = {
+            0: "joy",
+            1: "gratitude",
+            2: "calm",
+            3: "stress",
+            4: "anxiety",
+            5: "sadness",
+            6: "frustration",
+        }
         self._input_names: set[str] = set()
 
     def _resolve_model_file(self) -> Path | None:
@@ -66,8 +85,8 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
         if not model_file or not tokenizer_file.is_file():
             raise RuntimeError(
                 f"Offline ONNX model artifacts not found in '{self.model_dir}'. "
-                "Run `python scripts/export_onnx.py` once to export and INT8-quantize "
-                "xlm-roberta-base, or set NILAY_MOCK_NLP=1 for mock mode."
+                "Run `python scripts/export_onnx.py --model-id <finetuned_roberta_tagalog_dir>` "
+                "once to export and INT8-quantize RoBERTa-Tagalog, or set NILAY_MOCK_NLP=1 for mock mode."
             )
 
         import onnxruntime as ort
@@ -76,7 +95,9 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
         # Load tokenizer strictly from local file (zero network access)
         tokenizer = Tokenizer.from_file(str(tokenizer_file))
         tokenizer.enable_truncation(max_length=self.max_length)
-        pad_id = tokenizer.token_to_id("<pad>") or 1
+        pad_id = tokenizer.token_to_id("<pad>")
+        if pad_id is None:
+            pad_id = 1
         tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")
 
         # Read local Hugging Face config.json for label mappings
@@ -102,12 +123,53 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
         self._session = session
         self._input_names = {inp.name for inp in session.get_inputs()}
 
-    def _map_sentiment(self, probs: np.ndarray) -> tuple[str, float, float]:
-        """Map ONNX logits softmax vector to (sentiment_label, sentiment_score, confidence)."""
+    def _is_emotion_head(self) -> bool:
+        label_set = {lbl.lower() for lbl in self._id2label.values()}
+        return len(label_set & _CORE_EMOTIONS) >= 3
+
+    def _decode_emotion_head(
+        self, probs: np.ndarray
+    ) -> tuple[str, float, str, dict[str, float], float]:
+        """Decode a fine-tuned multi-class emotion head directly into Nilay's output schema."""
+        emo_scores: dict[str, float] = {emo: 0.0 for emo in EMOTION_LABELS}
+        for idx, p in enumerate(probs):
+            lbl = self._id2label.get(idx, "").lower()
+            if lbl in emo_scores:
+                emo_scores[lbl] = float(p)
+
+        pos_mass = sum(emo_scores[e] for e in _POSITIVE_EMOTIONS)
+        neg_mass = sum(emo_scores[e] for e in _NEGATIVE_EMOTIONS)
+        sentiment_score = round(max(-1.0, min(1.0, pos_mass - neg_mass)), 4)
+
+        if sentiment_score >= 0.15:
+            sentiment_label = "positive"
+        elif sentiment_score <= -0.15:
+            sentiment_label = "negative"
+        else:
+            sentiment_label = "neutral"
+
+        # Detect genuine mixed-emotion entries when both positive and negative probability mass are strong
+        if pos_mass >= 0.32 and neg_mass >= 0.32:
+            mixed_prob = min(pos_mass, neg_mass) * 1.15
+            emo_scores["mixed"] = mixed_prob
+            total = sum(emo_scores.values()) or 1.0
+            emo_scores = {k: round(v / total, 4) for k, v in emo_scores.items()}
+            primary_emotion = "mixed" if emo_scores["mixed"] >= max(
+                emo_scores[e] for e in _CORE_EMOTIONS
+            ) else max(_CORE_EMOTIONS, key=lambda e: emo_scores[e])
+        else:
+            total = sum(emo_scores.values()) or 1.0
+            emo_scores = {k: round(v / total, 4) for k, v in emo_scores.items()}
+            primary_emotion = max(_CORE_EMOTIONS, key=lambda e: emo_scores[e])
+
+        confidence = round(float(np.max(probs)), 4)
+        return sentiment_label, sentiment_score, primary_emotion, emo_scores, confidence
+
+    def _map_sentiment_head(self, probs: np.ndarray) -> tuple[str, float, float]:
+        """Map 2/3-class sentiment logits softmax vector to (label, score, confidence)."""
         num_classes = len(probs)
         labels = [self._id2label.get(i, f"label_{i}") for i in range(num_classes)]
 
-        # Standard 3-class sentiment head (negative / neutral / positive)
         pos_idx = next((i for i, lbl in enumerate(labels) if "pos" in lbl or lbl == "label_2"), None)
         neg_idx = next((i for i, lbl in enumerate(labels) if "neg" in lbl or lbl == "label_0"), None)
         neu_idx = next((i for i, lbl in enumerate(labels) if "neu" in lbl or lbl == "label_1"), None)
@@ -127,7 +189,6 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
             confidence = round(max(p_pos, p_neg, p_neu), 4)
             return label, score, confidence
 
-        # Binary fallback
         if num_classes == 2:
             p_neg, p_pos = float(probs[0]), float(probs[1])
             score = round(p_pos - p_neg, 4)
@@ -136,6 +197,24 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
 
         best_idx = int(np.argmax(probs))
         return "neutral", 0.0, round(float(probs[best_idx]), 4)
+
+    def decode_probabilities(self, text: str, probs: np.ndarray) -> tuple[str, float, str, dict[str, float], float]:
+        """Decode model probability vector using either 7-class emotion head or sentiment fallback."""
+        if self._is_emotion_head():
+            return self._decode_emotion_head(probs)
+
+        sentiment_label, sentiment_score, confidence = self._map_sentiment_head(probs)
+        emo_probs, _ = score_taglish_emotions(text)
+        if sentiment_label == "positive":
+            emo_probs["joy"] = round(emo_probs["joy"] + 0.12, 4)
+            emo_probs["gratitude"] = round(emo_probs["gratitude"] + 0.08, 4)
+        elif sentiment_label == "negative":
+            emo_probs["stress"] = round(emo_probs["stress"] + 0.10, 4)
+            emo_probs["sadness"] = round(emo_probs["sadness"] + 0.08, 4)
+        total = sum(emo_probs.values()) or 1.0
+        emo_probs = {k: round(v / total, 4) for k, v in emo_probs.items()}
+        primary_emotion = max(emo_probs, key=emo_probs.get)
+        return sentiment_label, sentiment_score, primary_emotion, emo_probs, confidence
 
     def analyze_batch(self, texts: list[str]) -> list[AnalysisResult]:
         if not texts:
@@ -168,18 +247,13 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
             probs_batch = _softmax(logits)
 
             for text, probs, keywords in zip(chunk, probs_batch, chunk_kw):
-                sentiment_label, sentiment_score, confidence = self._map_sentiment(probs)
-                # Blend ONNX polarity with TagLish lexical emotion cues for granular emotion breakdown
-                emo_probs, _ = score_taglish_emotions(text)
-                if sentiment_label == "positive":
-                    emo_probs["joy"] = round(emo_probs["joy"] + 0.12, 4)
-                    emo_probs["gratitude"] = round(emo_probs["gratitude"] + 0.08, 4)
-                elif sentiment_label == "negative":
-                    emo_probs["stress"] = round(emo_probs["stress"] + 0.10, 4)
-                    emo_probs["sadness"] = round(emo_probs["sadness"] + 0.08, 4)
-                total = sum(emo_probs.values()) or 1.0
-                emo_probs = {k: round(v / total, 4) for k, v in emo_probs.items()}
-                primary_emotion = max(emo_probs, key=emo_probs.get)
+                (
+                    sentiment_label,
+                    sentiment_score,
+                    primary_emotion,
+                    emo_probs,
+                    confidence,
+                ) = self.decode_probabilities(text, probs)
 
                 results.append(
                     AnalysisResult(
@@ -193,3 +267,7 @@ class OnnxXlmRobertaAnalyzer(BaseAnalyzer):
                 )
 
         return results
+
+
+# Backward-compatible alias for any external scripts importing the older name
+OnnxXlmRobertaAnalyzer = OnnxRobertaTagalogAnalyzer

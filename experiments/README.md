@@ -34,4 +34,4 @@ This folder contains the reproducible **2-experiment benchmark** comparing 4 tra
 1. Edit scripts cleanly in **VS Code** and push to GitHub (or sync the `Nilay/` folder to Google Drive).
 2. Open [colab_runner.ipynb](colab_runner.ipynb) in Google Colab and select **Runtime → Change runtime type → T4 GPU**.
 3. Run cells 1–8 in order; all splits, metrics, predictions, and fine-tuned checkpoints save directly to `/content/drive/MyDrive/Nilay_Experiments`.
-4. Once you pick the winning model, export it to INT8 ONNX via Cell 9 (or locally via `scripts/export_onnx.py`) and copy the folder into `models/xlm-roberta-base-int8/` for 100% offline Nilay desktop inference.
+4. Once you pick the winning model (`roberta-tagalog`), export it to INT8 ONNX via Cell 9 (or locally via `scripts/export_onnx.py`) and copy the folder into `models/roberta-tagalog-base-int8/` for 100% offline Nilay desktop inference.
