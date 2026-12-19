@@ -89,7 +89,8 @@ def load_pretrained_tokenizer(model_name_or_path: str):
 
     DeBERTa-v3 models ship a binary SentencePiece `spm.model` file that can trigger a
     `tiktoken` text-parsing crash (`ValueError: Error parsing line b'\\x0e'`) during fast
-    tokenizer conversion. Using `DebertaV2Tokenizer` / `use_fast=False` bypasses that bug.
+    tokenizer conversion. Loading `DebertaV2Tokenizer` directly with `use_fast=False`
+    bypasses that conversion path.
     """
     from transformers import AutoTokenizer
 
@@ -99,8 +100,9 @@ def load_pretrained_tokenizer(model_name_or_path: str):
             from transformers import DebertaV2Tokenizer
 
             return DebertaV2Tokenizer.from_pretrained(model_name_or_path)
-        except Exception:
-            return AutoTokenizer.from_pretrained(model_name_or_path, use_fast=False)
+        except ImportError:
+            pass
+        return AutoTokenizer.from_pretrained(model_name_or_path, use_fast=False)
 
     try:
         return AutoTokenizer.from_pretrained(model_name_or_path)
