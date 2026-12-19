@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from experiments.config import DEFAULT_OUTPUT_DIR
+from experiments.config import DEFAULT_OUTPUT_DIR, load_pretrained_tokenizer
 from experiments.metrics import (
     build_comparison_rows,
     compute_classification_metrics,
@@ -37,17 +37,14 @@ def evaluate_saved_checkpoint(
 ) -> dict[str, Any]:
     """Run inference on a saved Hugging Face classification checkpoint and compute metrics."""
     import torch
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    from transformers import AutoModelForSequenceClassification
 
     rows = load_jsonl(test_file)
     if not rows:
         raise ValueError(f"No test records found in {test_file}")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    try:
-        tokenizer = AutoTokenizer.from_pretrained(str(checkpoint_dir))
-    except Exception:
-        tokenizer = AutoTokenizer.from_pretrained(str(checkpoint_dir), use_fast=False)
+    tokenizer = load_pretrained_tokenizer(str(checkpoint_dir))
 
     model = AutoModelForSequenceClassification.from_pretrained(str(checkpoint_dir))
     model.eval()

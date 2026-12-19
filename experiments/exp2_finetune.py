@@ -29,6 +29,7 @@ from experiments.config import (
     ID2LABEL,
     LABEL2ID,
     MODEL_REGISTRY,
+    load_pretrained_tokenizer,
 )
 from experiments.metrics import (
     compute_classification_metrics,
@@ -45,15 +46,6 @@ def _set_seed(seed: int) -> None:
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
-
-
-def _load_tokenizer(hf_id: str):
-    from transformers import AutoTokenizer
-
-    try:
-        return AutoTokenizer.from_pretrained(hf_id)
-    except Exception:
-        return AutoTokenizer.from_pretrained(hf_id, use_fast=False)
 
 
 def _compute_class_weights(label_ids: list[int], num_classes: int) -> list[float]:
@@ -103,7 +95,7 @@ def run_exp2_for_model(
     journal_rows = load_jsonl(journal_test_path) if journal_test_path.is_file() else []
 
     print(f"\n[Exp 2 | {spec.display_name}] Fine-tuning {spec.hf_id} on {device}...")
-    tokenizer = _load_tokenizer(spec.hf_id)
+    tokenizer = load_pretrained_tokenizer(spec.hf_id)
 
     def _to_hf_dataset(rows: list[dict[str, Any]]) -> Dataset:
         ds = Dataset.from_list(

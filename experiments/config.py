@@ -82,3 +82,27 @@ def normalize_taglish_text(text: str) -> str:
     cleaned = "\n".join(lines)
     cleaned = _MULTI_NEWLINE_RE.sub("\n\n", cleaned)
     return cleaned.strip()
+
+
+def load_pretrained_tokenizer(model_name_or_path: str):
+    """Load a Hugging Face tokenizer reliably across XLM-R, RoBERTa-Tagalog, and DeBERTa-v3.
+
+    DeBERTa-v3 models ship a binary SentencePiece `spm.model` file that can trigger a
+    `tiktoken` text-parsing crash (`ValueError: Error parsing line b'\\x0e'`) during fast
+    tokenizer conversion. Using `DebertaV2Tokenizer` / `use_fast=False` bypasses that bug.
+    """
+    from transformers import AutoTokenizer
+
+    name_lower = str(model_name_or_path).lower()
+    if "deberta-v3" in name_lower or "deberta-v2" in name_lower:
+        try:
+            from transformers import DebertaV2Tokenizer
+
+            return DebertaV2Tokenizer.from_pretrained(model_name_or_path)
+        except Exception:
+            return AutoTokenizer.from_pretrained(model_name_or_path, use_fast=False)
+
+    try:
+        return AutoTokenizer.from_pretrained(model_name_or_path)
+    except Exception:
+        return AutoTokenizer.from_pretrained(model_name_or_path, use_fast=False)

@@ -24,22 +24,13 @@ from experiments.config import (
     DEFAULT_MODEL_KEYS,
     DEFAULT_OUTPUT_DIR,
     MODEL_REGISTRY,
+    load_pretrained_tokenizer,
 )
 from experiments.metrics import (
     compute_classification_metrics,
     load_jsonl,
     save_predictions_jsonl,
 )
-
-
-def _load_tokenizer(hf_id: str):
-    from transformers import AutoTokenizer
-
-    try:
-        return AutoTokenizer.from_pretrained(hf_id)
-    except Exception:
-        # DeBERTa-v3 SentencePiece tokenizers occasionally require slow tokenizer fallback
-        return AutoTokenizer.from_pretrained(hf_id, use_fast=False)
 
 
 def _extract_frozen_embeddings(
@@ -54,7 +45,7 @@ def _extract_frozen_embeddings(
     import torch
     from transformers import AutoModel
 
-    tokenizer = _load_tokenizer(model_hf_id)
+    tokenizer = load_pretrained_tokenizer(model_hf_id)
     model = AutoModel.from_pretrained(model_hf_id)
     model.eval()
     for param in model.parameters():
